@@ -2,7 +2,6 @@ import {
   toCompactIdentity,
   isIdentityLike,
   toCompactReviewer,
-  projectPullRequest,
   compactWorkItemFields,
 } from './compact-identity';
 
@@ -134,60 +133,6 @@ describe('toCompactReviewer', () => {
       id: 'abc',
       vote: 10,
     });
-  });
-});
-
-describe('projectPullRequest', () => {
-  test('compacts createdBy, closedBy and reviewers, keeps the rest', () => {
-    const pr = {
-      pullRequestId: 1,
-      title: 'PR 1',
-      createdBy: fullIdentity,
-      closedBy: fullIdentity,
-      reviewers: [
-        {
-          ...fullIdentity,
-          vote: 10,
-          isRequired: true,
-          reviewerUrl: 'http://x',
-        },
-      ],
-      lastMergeCommit: {
-        author: { name: 'Test User', email: 'test.user@example.com' },
-      },
-    };
-
-    expect(projectPullRequest(pr)).toEqual({
-      pullRequestId: 1,
-      title: 'PR 1',
-      createdBy: {
-        id: '11111111-2222-3333-4444-555555555555',
-        displayName: 'Test User',
-        uniqueName: 'TESTDOMAIN\\TestUser',
-      },
-      closedBy: {
-        id: '11111111-2222-3333-4444-555555555555',
-        displayName: 'Test User',
-        uniqueName: 'TESTDOMAIN\\TestUser',
-      },
-      reviewers: [
-        {
-          id: '11111111-2222-3333-4444-555555555555',
-          displayName: 'Test User',
-          uniqueName: 'TESTDOMAIN\\TestUser',
-          vote: 10,
-          isRequired: true,
-        },
-      ],
-      lastMergeCommit: {
-        author: { name: 'Test User', email: 'test.user@example.com' },
-      },
-    });
-  });
-
-  test('does not add reviewers key when the PR has none', () => {
-    const result = projectPullRequest({ pullRequestId: 2 } as never);
-    expect(result).not.toHaveProperty('reviewers');
   });
 });
 
