@@ -197,6 +197,58 @@ describe('listWorkItems unit', () => {
     );
   });
 
+  test('should compact identity objects in fields and leave other values untouched', async () => {
+    // Arrange
+    const fullIdentity = {
+      displayName: 'Test User',
+      url: 'http://server/_apis/Identities/11111111-2222-3333-4444-555555555555',
+      _links: {
+        avatar: {
+          href: 'http://server/_apis/GraphProfile/MemberAvatars/win.abc',
+        },
+      },
+      id: '11111111-2222-3333-4444-555555555555',
+      uniqueName: 'TESTDOMAIN\\TestUser',
+      imageUrl: 'http://server/_api/_common/identityImage?id=11111111',
+      descriptor: 'win.abc',
+    };
+
+    const mockWorkItemRefs = [{ id: 1 }];
+    const mockWorkItems = [
+      {
+        id: 1,
+        fields: {
+          'System.AssignedTo': fullIdentity,
+          'System.Title': 'Item 1',
+          'System.State': 'New',
+        },
+      },
+    ];
+
+    const mockConnection: any = {
+      getWorkItemTrackingApi: jest.fn().mockImplementation(() => ({
+        queryByWiql: jest
+          .fn()
+          .mockResolvedValue({ workItems: mockWorkItemRefs }),
+        getWorkItems: jest.fn().mockResolvedValue(mockWorkItems),
+      })),
+    };
+
+    // Act
+    const result = await listWorkItems(mockConnection, {
+      projectId: 'test-project',
+    });
+
+    // Assert
+    expect(result[0].fields?.['System.AssignedTo']).toEqual({
+      id: '11111111-2222-3333-4444-555555555555',
+      displayName: 'Test User',
+      uniqueName: 'TESTDOMAIN\\TestUser',
+    });
+    expect(result[0].fields?.['System.Title']).toBe('Item 1');
+    expect(result[0].fields?.['System.State']).toBe('New');
+  });
+
   test('should deduplicate fields when a requested field overlaps with a default field', async () => {
     // Arrange
     const mockWorkItemRefs = [{ id: 1 }];
