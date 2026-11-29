@@ -227,12 +227,42 @@ describeOrSkip('getPullRequestComments integration', () => {
     expect(firstComment.publishedDate).toBeDefined();
     expect(firstComment.author).toBeDefined();
 
-    // Fields may be undefined depending on comment type, but should exist
-    expect(firstComment).toHaveProperty('filePath');
-    expect(firstComment).toHaveProperty('rightFileStart');
-    expect(firstComment).toHaveProperty('rightFileEnd');
-    expect(firstComment).toHaveProperty('leftFileStart');
-    expect(firstComment).toHaveProperty('leftFileEnd');
+    // The compact projection carries file positions on the thread,
+    // not on each comment
+    expect(firstThread).not.toHaveProperty('_links');
+    expect(firstThread).not.toHaveProperty('properties');
+    expect(firstThread).not.toHaveProperty('identities');
+    expect(firstComment).not.toHaveProperty('_links');
+    expect(firstComment).not.toHaveProperty('usersLiked');
+  }, 30000);
+
+  test('should return raw thread payloads with includeDetails', async () => {
+    const threads = await getPullRequestComments(
+      connection,
+      projectName,
+      repositoryId,
+      pullRequestId,
+      {
+        projectId: projectName,
+        repositoryId,
+        pullRequestId,
+        includeDetails: true,
+      },
+    );
+
+    // The thread created in beforeAll always exists and carries our comment
+    const thread = threads.find((candidate) => candidate.id === testThreadId);
+    expect(thread).toBeDefined();
+    expect(thread!.comments!.length).toBeGreaterThan(0);
+    expect(thread!.comments![0].content).toBe(
+      `Test comment thread ${timestamp}-${randomSuffix}`,
+    );
+
+    // Raw payloads keep the numeric enum values (the compact projection
+    // converts them to strings) and the _links the projection drops
+    expect(typeof thread!.status).toBe('number');
+    expect(typeof thread!.comments![0].commentType).toBe('number');
+    expect(thread!).toHaveProperty('_links');
   }, 30000);
 
   test('should get a specific comment thread by ID with file path and line number', async () => {
@@ -263,12 +293,7 @@ describeOrSkip('getPullRequestComments integration', () => {
     expect(comment.content).toBe(
       `Test comment thread ${timestamp}-${randomSuffix}`,
     );
-
-    expect(comment).toHaveProperty('filePath');
-    expect(comment).toHaveProperty('rightFileStart');
-    expect(comment).toHaveProperty('rightFileEnd');
-    expect(comment).toHaveProperty('leftFileStart');
-    expect(comment).toHaveProperty('leftFileEnd');
+    expect(comment).not.toHaveProperty('_links');
   }, 30000);
 
   test('should handle pagination with top parameter', async () => {
@@ -309,10 +334,7 @@ describeOrSkip('getPullRequestComments integration', () => {
     expect(thread.comments!.length).toBeGreaterThan(0);
 
     const comment = thread.comments![0];
-    expect(comment).toHaveProperty('filePath');
-    expect(comment).toHaveProperty('rightFileStart');
-    expect(comment).toHaveProperty('rightFileEnd');
-    expect(comment).toHaveProperty('leftFileStart');
-    expect(comment).toHaveProperty('leftFileEnd');
+    expect(comment.content).toBeDefined();
+    expect(comment).not.toHaveProperty('_links');
   }, 30000);
 });

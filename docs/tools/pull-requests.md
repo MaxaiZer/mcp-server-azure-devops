@@ -454,7 +454,7 @@ Gets comments and comment threads from a specific pull request.
 
 ### Description
 
-The `get_pull_request_comments` tool retrieves comment threads and their associated comments from a specific pull request in an Azure DevOps Git repository. It allows you to get all comments or filter for a specific thread, and supports options for including deleted comments and limiting the number of results. This tool is useful for reviewing feedback on code changes, monitoring discussions, and integrating pull request comments into external workflows.
+The `get_pull_request_comments` tool retrieves comment threads and their associated comments from a specific pull request in an Azure DevOps Git repository. It allows you to get all comments or filter for a specific thread, and supports options for including deleted comments and system threads and limiting the number of results. This tool is useful for reviewing feedback on code changes, monitoring discussions, and integrating pull request comments into external workflows.
 
 ### Parameters
 
@@ -465,42 +465,47 @@ The `get_pull_request_comments` tool retrieves comment threads and their associa
   "pullRequestId": 42, // Required: The ID of the pull request
   "threadId": 123, // Optional: The ID of a specific thread to retrieve
   "includeDeleted": false, // Optional: Whether to include deleted comments
+  "includeSystem": false, // Optional: Whether to include system threads (default: false)
+  "includeDetails": false, // Optional: Return the full raw Azure DevOps payload (default: false)
   "top": 50 // Optional: Maximum number of threads to return
 }
 ```
 
-| Parameter        | Type    | Required | Description                                                                    |
-| ---------------- | ------- | -------- | ------------------------------------------------------------------------------ |
+| Parameter        | Type    | Required | Description                                                                        |
+| ---------------- | ------- | -------- | ---------------------------------------------------------------------------------- |
 | `projectId`      | string  | Yes      | The ID or name of the project containing the repository                        |
 | `repositoryId`   | string  | Yes      | The ID or name of the repository containing the pull request                   |
 | `pullRequestId`  | number  | Yes      | The ID of the pull request to get comments from                                |
-| `threadId`       | number  | No       | The ID of a specific thread to retrieve (if omitted, all threads are returned) |
+| `threadId`       | number  | No       | The ID of a specific thread to retrieve (if omitted, all threads are returned). A system thread requested by ID is returned even without `includeSystem` |
 | `includeDeleted` | boolean | No       | Whether to include deleted comments in the results                             |
+| `includeSystem`  | boolean | No       | Include system threads (policy, ref and reviewer updates posted by `Microsoft.TeamFoundation.System`). Excluded by default |
+| `includeDetails` | boolean | No       | Return the full raw Azure DevOps comment thread payloads (`pullRequestThreadContext`, `properties`, `identities`, `_links`, `usersLiked`, dates) unchanged, without system thread filtering. By default a compact projection is returned (default: false) |
 | `top`            | number  | No       | Maximum number of comment threads to return                                    |
 
 ### Response
 
-The tool returns an array of `GitPullRequestCommentThread` objects, each containing:
+By default the tool returns an array of compact comment thread projections, each containing only:
 
 - `id`: The unique identifier of the thread
 - `status`: The status of the thread (active, fixed, closed, etc.)
-- `threadContext`: Information about the location of the thread in the code (file path, line numbers)
-- `comments`: An array of comments within the thread
-- And various other fields and references
+- `publishedDate`: The date and time when the thread was created
+- `filePath`: The path of the file the thread is associated with (if any)
+- `leftFileStart` / `leftFileEnd`: Position in the left file (object with `line` and `offset`)
+- `rightFileStart` / `rightFileEnd`: Position in the right file (object with `line` and `offset`)
+- `comments`: An array of compact comments within the thread
+- `isDeleted`: Present only when the thread is deleted
 
-Each comment in the thread contains:
+Each compact comment contains:
 
 - `id`: The unique identifier of the comment
+- `parentCommentId`: The ID of the parent comment (replies only; omitted for top-level comments)
 - `content`: The text content of the comment
-- `commentType`: The type of comment (code change, general, etc.)
-- `author`: Information about the user who created the comment
+- `commentType`: The type of comment as a string (`text`, `codechange`, `system`)
+- `author`: A compact identity (`id`, `displayName`, `uniqueName`)
 - `publishedDate`: The date and time when the comment was published
-- `filePath`: The path of the file the comment is associated with (if any)
-- `leftFileStart`: The start position in the left file (object with `line` and `offset`), or null
-- `leftFileEnd`: The end position in the left file (object with `line` and `offset`), or null
-- `rightFileStart`: The start position in the right file (object with `line` and `offset`), or null
-- `rightFileEnd`: The end position in the right file (object with `line` and `offset`), or null
-- And various other fields and references
+- `isDeleted`: Present only when the comment is soft-deleted
+
+The fields `pullRequestThreadContext`, `properties`, `identities`, `_links`, `usersLiked`, `lastUpdatedDate` and `lastContentUpdatedDate` are omitted by default, as are null fields and empty collections. System threads (policy, ref and reviewer updates posted by `Microsoft.TeamFoundation.System`) are excluded unless `includeSystem: true`. Set `includeDetails: true` to return the full raw `GitPullRequestCommentThread` payloads unchanged.
 
 Example response:
 
@@ -508,77 +513,54 @@ Example response:
 [
   {
     "id": 123,
-    "status": 1,
-    "threadContext": {
-      "filePath": "/src/app.ts",
-      "rightFileStart": {
-        "line": 10,
-        "offset": 5
-      },
-      "rightFileEnd": {
-        "line": 10,
-        "offset": 15
-      }
-    },
+    "status": "active",
+    "publishedDate": "2023-04-15T14:30:00Z",
+    "filePath": "/src/app.ts",
+    "rightFileStart": { "line": 10, "offset": 5 },
+    "rightFileEnd": { "line": 10, "offset": 15 },
     "comments": [
       {
         "id": 456,
         "content": "This variable name is not descriptive enough.",
-        "commentType": 1,
+        "commentType": "text",
         "author": {
           "displayName": "Jane Smith",
           "id": "user-guid",
           "uniqueName": "jane.smith@example.com"
         },
-        "publishedDate": "2023-04-15T14:30:00Z",
-        "filePath": "/src/app.ts",
-        "rightFileStart": { "line": 10, "offset": 5 },
-        "rightFileEnd": { "line": 10, "offset": 15 },
-        "leftFileStart": undefined,
-        "leftFileEnd": undefined
+        "publishedDate": "2023-04-15T14:30:00Z"
       },
       {
         "id": 457,
         "parentCommentId": 456,
         "content": "Good point, I'll rename it to be more descriptive.",
-        "commentType": 1,
+        "commentType": "text",
         "author": {
           "displayName": "John Doe",
           "id": "user-guid-2",
           "uniqueName": "john.doe@example.com"
         },
-        "publishedDate": "2023-04-15T14:35:00Z",
-        "filePath": "/src/app.ts",
-        "rightFileStart": { "line": 10, "offset": 5 },
-        "rightFileEnd": { "line": 10, "offset": 15 },
-        "leftFileStart": undefined,
-        "leftFileEnd": undefined
+        "publishedDate": "2023-04-15T14:35:00Z"
       }
-    ],
-    "isDeleted": false
+    ]
   },
   {
     "id": 124,
-    "status": 2,
+    "status": "fixed",
+    "publishedDate": "2023-04-15T14:40:00Z",
     "comments": [
       {
         "id": 458,
         "content": "Can you add more validation here?",
-        "commentType": 1,
+        "commentType": "text",
         "author": {
           "displayName": "Jane Smith",
           "id": "user-guid",
           "uniqueName": "jane.smith@example.com"
         },
-        "publishedDate": "2023-04-15T14:40:00Z",
-        "filePath": null,
-        "rightFileStart": undefined,
-        "rightFileEnd": undefined,
-        "leftFileStart": undefined,
-        "leftFileEnd": undefined
+        "publishedDate": "2023-04-15T14:40:00Z"
       }
-    ],
-    "isDeleted": false
+    ]
   }
 ]
 ```
@@ -598,22 +580,38 @@ Error messages will include details about what went wrong and suggestions for re
 ### Example Usage
 
 ```typescript
-// Get all comments from a pull request
+// Get all comments from a pull request (compact projection, no system threads)
 const comments = await mcpClient.callTool('get_pull_request_comments', {
   projectId: 'MyProject',
   repositoryId: 'MyRepo',
   pullRequestId: 42,
 });
 
-// Get comments with file path and line number information
+// Log file-anchored comments (positions live on the thread)
 comments.forEach(thread => {
   thread.comments?.forEach(comment => {
-    if (comment.filePath && comment.rightFileStart && comment.rightFileEnd) {
-      console.log(`Comment on ${comment.filePath}:${comment.rightFileStart.line}-${comment.rightFileEnd.line}: ${comment.content}`);
+    if (thread.filePath && thread.rightFileStart && thread.rightFileEnd) {
+      console.log(`Comment on ${thread.filePath}:${thread.rightFileStart.line}-${thread.rightFileEnd.line}: ${comment.content}`);
     } else {
       console.log(`General comment: ${comment.content}`);
     }
   });
+});
+
+// Also return system threads (policy/ref/reviewer updates)
+const withSystem = await mcpClient.callTool('get_pull_request_comments', {
+  projectId: 'MyProject',
+  repositoryId: 'MyRepo',
+  pullRequestId: 42,
+  includeSystem: true,
+});
+
+// Get the full raw payloads (unfiltered, unprojected)
+const raw = await mcpClient.callTool('get_pull_request_comments', {
+  projectId: 'MyProject',
+  repositoryId: 'MyRepo',
+  pullRequestId: 42,
+  includeDetails: true,
 });
 
 // Get a specific thread by ID
@@ -639,15 +637,12 @@ The `get_pull_request_comments` tool:
 
 1. Establishes a connection to Azure DevOps using the provided credentials
 2. Retrieves the Git API client
-3. Gets the comment threads from the pull request
-4. For each thread:
-   - Extracts file path and line number information from the thread context
-   - Adds these fields to each comment in the thread
-   - Uses rightFileStart.line for line number if available, falls back to leftFileStart.line
-5. Returns the transformed threads with enhanced comment information
-6. Handles errors and provides meaningful error messages
-
-This implementation provides a robust way to retrieve and analyze pull request comments from Azure DevOps repositories, with enhanced file and line number information for better code review integration.
+3. Gets the comment threads from the pull request (or a single thread by `threadId`)
+4. Projects each thread to the compact shape: file path and line positions are hoisted from the thread context to the thread, identities are compacted, and `_links`, `properties`, `identities`, `usersLiked` and update dates are dropped
+5. Filters out system threads unless `includeSystem: true` (skipped entirely for a `threadId` lookup and when `includeDetails: true`)
+6. Applies `top` to the filtered set
+7. Returns the projected threads (or the raw payloads when `includeDetails: true`)
+8. Handles errors and provides meaningful error messages
 
 ## add_pull_request_comment
 

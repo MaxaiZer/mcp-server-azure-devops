@@ -132,6 +132,20 @@ export const GetPullRequestCommentsSchema = z.object({
     .boolean()
     .optional()
     .describe('Whether to include deleted comments'),
+  includeSystem: z
+    .boolean()
+    .optional()
+    .default(false)
+    .describe(
+      'Include system threads (policy, ref and reviewer updates posted by Microsoft.TeamFoundation.System). By default system threads are excluded.',
+    ),
+  includeDetails: z
+    .boolean()
+    .optional()
+    .default(false)
+    .describe(
+      'Return the full raw Azure DevOps comment thread payloads (pullRequestThreadContext, properties, identities, _links, usersLiked, dates) unchanged, without system thread filtering. By default a compact projection is returned.',
+    ),
   top: z
     .number()
     .optional()

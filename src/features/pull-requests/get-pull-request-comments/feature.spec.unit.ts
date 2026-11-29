@@ -1,205 +1,172 @@
 import { WebApi } from 'azure-devops-node-api';
+import { CommentType } from 'azure-devops-node-api/interfaces/GitInterfaces';
 import { getPullRequestComments } from './feature';
 import { GitPullRequestCommentThread } from 'azure-devops-node-api/interfaces/GitInterfaces';
+
+const fullIdentity = {
+  displayName: 'Test User',
+  url: 'http://server/_apis/Identities/11111111-2222-3333-4444-555555555555',
+  _links: {
+    avatar: { href: 'http://server/_apis/GraphProfile/MemberAvatars/win.abc' },
+  },
+  id: '11111111-2222-3333-4444-555555555555',
+  uniqueName: 'TESTDOMAIN\\TestUser',
+  imageUrl: 'http://server/_api/_common/identityImage?id=11111111',
+  descriptor: 'win.abc',
+};
+
+function makeFileThread() {
+  return {
+    id: 1,
+    status: 2, // Fixed
+    publishedDate: new Date('2026-11-25T11:25:15.320Z'),
+    lastUpdatedDate: new Date('2026-11-29T12:55:49.663Z'),
+    threadContext: {
+      filePath: '/src/app.ts',
+      rightFileStart: { line: 10, offset: 5 },
+      rightFileEnd: { line: 10, offset: 15 },
+      iterationContext: {
+        firstComparingIteration: 2,
+        secondComparingIteration: 2,
+      },
+      changeTrackingId: 12,
+    },
+    comments: [
+      {
+        id: 100,
+        parentCommentId: 0,
+        content: 'This code needs refactoring',
+        commentType: CommentType.Text,
+        author: fullIdentity,
+        publishedDate: new Date('2026-11-25T11:25:15.320Z'),
+        lastContentUpdatedDate: new Date('2026-11-25T11:25:15.320Z'),
+        usersLiked: [fullIdentity],
+        _links: { self: { href: 'http://server/_apis/git/.../comments/100' } },
+      },
+      {
+        id: 101,
+        parentCommentId: 100,
+        content: 'I agree, will update',
+        commentType: CommentType.Text,
+        author: { displayName: 'Another User', id: 'another-user-id' },
+        publishedDate: new Date('2026-11-29T12:55:49.663Z'),
+      },
+    ],
+    identities: { '1': fullIdentity },
+    isDeleted: false,
+    _links: { self: { href: 'http://server/_apis/git/.../threads/1' } },
+  } as GitPullRequestCommentThread;
+}
+
+function makeSystemThread() {
+  return {
+    id: 2,
+    publishedDate: new Date('2026-11-25T07:32:03.767Z'),
+    lastUpdatedDate: new Date('2026-11-25T07:32:03.767Z'),
+    comments: [
+      {
+        id: 1,
+        parentCommentId: 0,
+        content:
+          'The reference refs/heads/task/123456-example-task was updated.',
+        commentType: CommentType.System,
+        author: { displayName: 'Microsoft.TeamFoundation.System' },
+        publishedDate: new Date('2026-11-25T07:32:03.767Z'),
+        usersLiked: [],
+      },
+    ],
+    properties: {
+      CodeReviewThreadType: { $type: 'System.String', $value: 'RefUpdate' },
+    },
+    identities: {
+      '1': {
+        id: '11111111-2222-3333-4444-555555555555',
+        displayName: 'Test User',
+      },
+    },
+    isDeleted: false,
+    _links: { self: { href: 'http://server/_apis/git/.../threads/2' } },
+  } as GitPullRequestCommentThread;
+}
+
+function makeConnection(threads: GitPullRequestCommentThread[]) {
+  const mockGitApi = {
+    getThreads: jest.fn().mockResolvedValue(threads),
+    getPullRequestThread: jest.fn(),
+  };
+
+  const mockConnection: any = {
+    getGitApi: jest.fn().mockResolvedValue(mockGitApi),
+  };
+
+  return { mockGitApi, mockConnection };
+}
 
 describe('getPullRequestComments', () => {
   afterEach(() => {
     jest.resetAllMocks();
   });
 
-  test('should return pull request comment threads with file path and line number', async () => {
-    // Mock data for a comment thread
-    const mockCommentThreads: GitPullRequestCommentThread[] = [
+  test('should return compact threads with file path and line positions on the thread', async () => {
+    const { mockConnection, mockGitApi } = makeConnection([makeFileThread()]);
+
+    const result = await getPullRequestComments(
+      mockConnection as WebApi,
+      'test-project',
+      'test-repo',
+      123,
+      {
+        projectId: 'test-project',
+        repositoryId: 'test-repo',
+        pullRequestId: 123,
+      },
+    );
+
+    expect(result).toEqual([
       {
         id: 1,
-        status: 1, // Active
-        threadContext: {
-          filePath: '/src/app.ts',
-          rightFileStart: {
-            line: 10,
-            offset: 5,
-          },
-          rightFileEnd: {
-            line: 10,
-            offset: 15,
-          },
-        },
+        status: 'fixed',
+        publishedDate: new Date('2026-11-25T11:25:15.320Z'),
+        filePath: '/src/app.ts',
+        rightFileStart: { line: 10, offset: 5 },
+        rightFileEnd: { line: 10, offset: 15 },
         comments: [
           {
             id: 100,
-            content: 'This code needs refactoring',
-            commentType: 1, // CodeChange
             author: {
+              id: '11111111-2222-3333-4444-555555555555',
               displayName: 'Test User',
-              id: 'test-user-id',
+              uniqueName: 'TESTDOMAIN\\TestUser',
             },
-            publishedDate: new Date(),
+            content: 'This code needs refactoring',
+            publishedDate: new Date('2026-11-25T11:25:15.320Z'),
+            commentType: 'text',
           },
           {
             id: 101,
             parentCommentId: 100,
+            author: { id: 'another-user-id', displayName: 'Another User' },
             content: 'I agree, will update',
-            commentType: 1, // CodeChange
-            author: {
-              displayName: 'Another User',
-              id: 'another-user-id',
-            },
-            publishedDate: new Date(),
+            publishedDate: new Date('2026-11-29T12:55:49.663Z'),
+            commentType: 'text',
           },
         ],
       },
-    ];
+    ]);
 
-    // Setup mock connection
-    const mockGitApi = {
-      getThreads: jest.fn().mockResolvedValue(mockCommentThreads),
-      getPullRequestThread: jest.fn(),
-    };
-
-    const mockConnection: any = {
-      getGitApi: jest.fn().mockResolvedValue(mockGitApi),
-    };
-
-    // Call the function with test parameters
-    const projectId = 'test-project';
-    const repositoryId = 'test-repo';
-    const pullRequestId = 123;
-    const options = {
-      projectId,
-      repositoryId,
-      pullRequestId,
-    };
-
-    const result = await getPullRequestComments(
-      mockConnection as WebApi,
-      projectId,
-      repositoryId,
-      pullRequestId,
-      options,
-    );
-
-    // Verify results
-    expect(result).toHaveLength(1);
-    expect(result[0].comments).toHaveLength(2);
-
-    // Verify file path and line number are added to each comment
-    result[0].comments?.forEach((comment) => {
-      expect(comment).toHaveProperty('filePath', '/src/app.ts');
-      expect(comment).toHaveProperty('rightFileStart', { line: 10, offset: 5 });
-      expect(comment).toHaveProperty('rightFileEnd', { line: 10, offset: 15 });
-      expect(comment).toHaveProperty('leftFileStart', undefined);
-      expect(comment).toHaveProperty('leftFileEnd', undefined);
-    });
-
-    expect(mockConnection.getGitApi).toHaveBeenCalledTimes(1);
     expect(mockGitApi.getThreads).toHaveBeenCalledTimes(1);
     expect(mockGitApi.getThreads).toHaveBeenCalledWith(
-      repositoryId,
-      pullRequestId,
-      projectId,
+      'test-repo',
+      123,
+      'test-project',
       undefined,
       undefined,
     );
     expect(mockGitApi.getPullRequestThread).not.toHaveBeenCalled();
   });
 
-  test('should compact author, usersLiked and thread identities', async () => {
-    const fullIdentity = {
-      displayName: 'Test User',
-      url: 'http://server/_apis/Identities/11111111-2222-3333-4444-555555555555',
-      _links: {
-        avatar: {
-          href: 'http://server/_apis/GraphProfile/MemberAvatars/win.abc',
-        },
-      },
-      id: '11111111-2222-3333-4444-555555555555',
-      uniqueName: 'TESTDOMAIN\\TestUser',
-      imageUrl: 'http://server/_api/_common/identityImage?id=11111111',
-      descriptor: 'win.abc',
-    };
-
-    const mockCommentThreads: GitPullRequestCommentThread[] = [
-      {
-        id: 1,
-        status: 1,
-        comments: [
-          {
-            id: 100,
-            content: 'Policy status has been updated',
-            commentType: 1,
-            author: fullIdentity,
-            usersLiked: [fullIdentity],
-            publishedDate: new Date(),
-          },
-        ],
-        identities: { '1': fullIdentity },
-      },
-    ];
-
-    const mockGitApi = {
-      getThreads: jest.fn().mockResolvedValue(mockCommentThreads),
-      getPullRequestThread: jest.fn(),
-    };
-
-    const mockConnection: any = {
-      getGitApi: jest.fn().mockResolvedValue(mockGitApi),
-    };
-
-    const result = await getPullRequestComments(
-      mockConnection as WebApi,
-      'test-project',
-      'test-repo',
-      42,
-      {
-        projectId: 'test-project',
-        repositoryId: 'test-repo',
-        pullRequestId: 42,
-      },
-    );
-
-    const compactIdentity = {
-      id: '11111111-2222-3333-4444-555555555555',
-      displayName: 'Test User',
-      uniqueName: 'TESTDOMAIN\\TestUser',
-    };
-
-    expect(result[0].comments?.[0].author).toEqual(compactIdentity);
-    expect(result[0].comments?.[0].usersLiked).toEqual([compactIdentity]);
-    expect(result[0].identities).toEqual({ '1': compactIdentity });
-  });
-
-  test('should compact identities on a thread without comments', async () => {
-    const fullIdentity = {
-      displayName: 'Test User',
-      url: 'http://server/_apis/Identities/11111111-2222-3333-4444-555555555555',
-      _links: {
-        avatar: {
-          href: 'http://server/_apis/GraphProfile/MemberAvatars/win.abc',
-        },
-      },
-      id: '11111111-2222-3333-4444-555555555555',
-      uniqueName: 'TESTDOMAIN\\TestUser',
-      imageUrl: 'http://server/_api/_common/identityImage?id=11111111',
-      descriptor: 'win.abc',
-    };
-
-    const mockCommentThreads: GitPullRequestCommentThread[] = [
-      {
-        id: 1,
-        status: 3, // Closed
-        comments: undefined,
-        identities: { '1': fullIdentity },
-      },
-    ];
-
-    const mockGitApi = {
-      getThreads: jest.fn().mockResolvedValue(mockCommentThreads),
-      getPullRequestThread: jest.fn(),
-    };
-
-    const mockConnection: any = {
-      getGitApi: jest.fn().mockResolvedValue(mockGitApi),
-    };
+  test('should drop _links, properties, identities, usersLiked and update dates by default', async () => {
+    const { mockConnection } = makeConnection([makeFileThread()]);
 
     const result = await getPullRequestComments(
       mockConnection as WebApi,
@@ -213,46 +180,25 @@ describe('getPullRequestComments', () => {
       },
     );
 
-    expect(result[0].comments).toBeUndefined();
-    expect(result[0].identities).toEqual({
-      '1': {
-        id: '11111111-2222-3333-4444-555555555555',
-        displayName: 'Test User',
-        uniqueName: 'TESTDOMAIN\\TestUser',
-      },
+    const thread = result[0] as Record<string, unknown>;
+    expect(thread).not.toHaveProperty('_links');
+    expect(thread).not.toHaveProperty('properties');
+    expect(thread).not.toHaveProperty('identities');
+    expect(thread).not.toHaveProperty('lastUpdatedDate');
+    expect(thread).not.toHaveProperty('threadContext');
+    expect(thread).not.toHaveProperty('pullRequestThreadContext');
+
+    (thread.comments as Record<string, unknown>[]).forEach((comment) => {
+      expect(comment).not.toHaveProperty('_links');
+      expect(comment).not.toHaveProperty('usersLiked');
+      expect(comment).not.toHaveProperty('lastUpdatedDate');
+      expect(comment).not.toHaveProperty('lastContentUpdatedDate');
     });
   });
 
-  test('should handle comments without thread context', async () => {
-    // Mock data for a comment thread without thread context
-    const mockCommentThreads: GitPullRequestCommentThread[] = [
-      {
-        id: 1,
-        status: 1, // Active
-        comments: [
-          {
-            id: 100,
-            content: 'General comment',
-            commentType: 1,
-            author: {
-              displayName: 'Test User',
-              id: 'test-user-id',
-            },
-            publishedDate: new Date(),
-          },
-        ],
-      },
-    ];
-
-    // Setup mock connection
-    const mockGitApi = {
-      getThreads: jest.fn().mockResolvedValue(mockCommentThreads),
-      getPullRequestThread: jest.fn(),
-    };
-
-    const mockConnection: any = {
-      getGitApi: jest.fn().mockResolvedValue(mockGitApi),
-    };
+  test('should exclude system threads by default', async () => {
+    const fileThread = makeFileThread();
+    const { mockConnection } = makeConnection([makeSystemThread(), fileThread]);
 
     const result = await getPullRequestComments(
       mockConnection as WebApi,
@@ -266,58 +212,15 @@ describe('getPullRequestComments', () => {
       },
     );
 
-    // Verify results
     expect(result).toHaveLength(1);
-    expect(result[0].comments).toHaveLength(1);
-    expect(result[0].status).toBe('active');
-
-    // Verify file path and line number are null for comments without thread context
-    const comment = result[0].comments![0];
-    expect(comment).toHaveProperty('filePath', undefined);
-    expect(comment).toHaveProperty('rightFileStart', undefined);
-    expect(comment).toHaveProperty('rightFileEnd', undefined);
-    expect(comment).toHaveProperty('leftFileStart', undefined);
-    expect(comment).toHaveProperty('leftFileEnd', undefined);
-    expect(comment).toHaveProperty('commentType', 'text');
+    expect((result[0] as { id?: number }).id).toBe(1);
   });
 
-  test('should use leftFileStart when rightFileStart is not available', async () => {
-    // Mock data for a comment thread with only leftFileStart
-    const mockCommentThreads: GitPullRequestCommentThread[] = [
-      {
-        id: 1,
-        status: 1,
-        threadContext: {
-          filePath: '/src/app.ts',
-          leftFileStart: {
-            line: 5,
-            offset: 1,
-          },
-        },
-        comments: [
-          {
-            id: 100,
-            content: 'Comment on deleted line',
-            commentType: 1,
-            author: {
-              displayName: 'Test User',
-              id: 'test-user-id',
-            },
-            publishedDate: new Date(),
-          },
-        ],
-      },
-    ];
-
-    // Setup mock connection
-    const mockGitApi = {
-      getThreads: jest.fn().mockResolvedValue(mockCommentThreads),
-      getPullRequestThread: jest.fn(),
-    };
-
-    const mockConnection: any = {
-      getGitApi: jest.fn().mockResolvedValue(mockGitApi),
-    };
+  test('should include system threads with includeSystem', async () => {
+    const { mockConnection } = makeConnection([
+      makeSystemThread(),
+      makeFileThread(),
+    ]);
 
     const result = await getPullRequestComments(
       mockConnection as WebApi,
@@ -328,194 +231,316 @@ describe('getPullRequestComments', () => {
         projectId: 'test-project',
         repositoryId: 'test-repo',
         pullRequestId: 123,
+        includeSystem: true,
       },
     );
 
-    // Verify results
-    expect(result).toHaveLength(1);
-    expect(result[0].comments).toHaveLength(1);
+    expect(result).toHaveLength(2);
+    expect((result[0] as { id?: number }).id).toBe(2);
+    expect(
+      (result[0] as { comments?: { content?: string }[] }).comments?.[0]
+        ?.content,
+    ).toMatch(/was updated/);
+  });
 
-    // Verify rightFileStart is undefined, leftFileStart is present
-    const comment = result[0].comments![0];
-    expect(comment).toHaveProperty('filePath', '/src/app.ts');
-    expect(comment).toHaveProperty('leftFileStart', { line: 5, offset: 1 });
-    expect(comment).toHaveProperty('rightFileStart', undefined);
-    expect(comment).toHaveProperty('leftFileEnd', undefined);
-    expect(comment).toHaveProperty('rightFileEnd', undefined);
+  test('should apply top after filtering system threads', async () => {
+    const { mockConnection } = makeConnection([
+      { ...makeSystemThread(), id: 10 },
+      { ...makeSystemThread(), id: 11 },
+      makeFileThread(),
+    ]);
+
+    const result = await getPullRequestComments(
+      mockConnection as WebApi,
+      'test-project',
+      'test-repo',
+      123,
+      {
+        projectId: 'test-project',
+        repositoryId: 'test-repo',
+        pullRequestId: 123,
+        top: 1,
+      },
+    );
+
+    expect(result).toHaveLength(1);
+    expect((result[0] as { id?: number }).id).toBe(1);
+  });
+
+  test('should return raw thread payloads unchanged with includeDetails', async () => {
+    const fileThread = makeFileThread();
+    const systemThread = makeSystemThread();
+    const { mockConnection } = makeConnection([fileThread, systemThread]);
+
+    const result = await getPullRequestComments(
+      mockConnection as WebApi,
+      'test-project',
+      'test-repo',
+      123,
+      {
+        projectId: 'test-project',
+        repositoryId: 'test-repo',
+        pullRequestId: 123,
+        includeDetails: true,
+      },
+    );
+
+    expect(result).toEqual([fileThread, systemThread]);
+    expect(result[0]).toBe(fileThread);
+    expect(result[1]).toBe(systemThread);
+  });
+
+  test('should apply top to raw payloads with includeDetails', async () => {
+    const { mockConnection } = makeConnection([
+      makeSystemThread(),
+      makeFileThread(),
+    ]);
+
+    const result = await getPullRequestComments(
+      mockConnection as WebApi,
+      'test-project',
+      'test-repo',
+      123,
+      {
+        projectId: 'test-project',
+        repositoryId: 'test-repo',
+        pullRequestId: 123,
+        includeDetails: true,
+        top: 1,
+      },
+    );
+
+    expect(result).toHaveLength(1);
+    expect((result[0] as { id?: number }).id).toBe(2);
   });
 
   test('should return a specific comment thread when threadId is provided', async () => {
-    // Mock data for a specific comment thread
     const threadId = 42;
-    const mockCommentThread: GitPullRequestCommentThread = {
+    const thread = {
       id: threadId,
       status: 1, // Active
       threadContext: {
         filePath: '/src/utils.ts',
-        rightFileStart: {
-          line: 15,
-          offset: 1,
-        },
+        rightFileStart: { line: 15, offset: 1 },
       },
       comments: [
         {
           id: 100,
           content: 'Specific comment',
-          commentType: 1, // CodeChange
-          author: {
-            displayName: 'Test User',
-            id: 'test-user-id',
-          },
-          publishedDate: new Date(),
+          commentType: CommentType.Text,
+          author: { displayName: 'Test User', id: 'test-user-id' },
+          publishedDate: new Date('2026-11-25T11:25:15.320Z'),
         },
       ],
-    };
+    } as GitPullRequestCommentThread;
 
-    // Setup mock connection
-    const mockGitApi = {
-      getThreads: jest.fn(),
-      getPullRequestThread: jest.fn().mockResolvedValue(mockCommentThread),
-    };
-
-    const mockConnection: any = {
-      getGitApi: jest.fn().mockResolvedValue(mockGitApi),
-    };
-
-    // Call the function with test parameters
-    const projectId = 'test-project';
-    const repositoryId = 'test-repo';
-    const pullRequestId = 123;
-    const options = {
-      projectId,
-      repositoryId,
-      pullRequestId,
-      threadId,
-    };
+    const { mockGitApi, mockConnection } = makeConnection([]);
+    mockGitApi.getPullRequestThread = jest.fn().mockResolvedValue(thread);
 
     const result = await getPullRequestComments(
       mockConnection as WebApi,
-      projectId,
-      repositoryId,
-      pullRequestId,
-      options,
+      'test-project',
+      'test-repo',
+      123,
+      {
+        projectId: 'test-project',
+        repositoryId: 'test-repo',
+        pullRequestId: 123,
+        threadId,
+      },
     );
 
-    // Verify results
-    expect(result).toHaveLength(1);
-    expect(result[0].id).toBe(threadId);
-    expect(result[0].comments).toHaveLength(1);
+    expect(result).toEqual([
+      {
+        id: threadId,
+        status: 'active',
+        filePath: '/src/utils.ts',
+        rightFileStart: { line: 15, offset: 1 },
+        comments: [
+          {
+            id: 100,
+            author: { id: 'test-user-id', displayName: 'Test User' },
+            content: 'Specific comment',
+            publishedDate: new Date('2026-11-25T11:25:15.320Z'),
+            commentType: 'text',
+          },
+        ],
+      },
+    ]);
 
-    // Verify file path and line number are added
-    const comment = result[0].comments![0];
-    expect(comment).toHaveProperty('filePath', '/src/utils.ts');
-    expect(comment).toHaveProperty('rightFileStart', { line: 15, offset: 1 });
-    expect(comment).toHaveProperty('leftFileStart', undefined);
-    expect(comment).toHaveProperty('leftFileEnd', undefined);
-    expect(comment).toHaveProperty('rightFileEnd', undefined);
-
-    expect(mockConnection.getGitApi).toHaveBeenCalledTimes(1);
     expect(mockGitApi.getPullRequestThread).toHaveBeenCalledTimes(1);
     expect(mockGitApi.getPullRequestThread).toHaveBeenCalledWith(
-      repositoryId,
-      pullRequestId,
+      'test-repo',
+      123,
       threadId,
-      projectId,
+      'test-project',
     );
     expect(mockGitApi.getThreads).not.toHaveBeenCalled();
   });
 
-  test('should handle pagination when top parameter is provided', async () => {
-    // Mock data for multiple comment threads
-    const mockCommentThreads: GitPullRequestCommentThread[] = [
-      {
-        id: 1,
-        status: 1,
-        threadContext: {
-          filePath: '/src/file1.ts',
-          rightFileStart: { line: 1, offset: 1 },
-        },
-        comments: [{ id: 100, content: 'Comment 1' }],
-      },
-      {
-        id: 2,
-        status: 1,
-        threadContext: {
-          filePath: '/src/file2.ts',
-          rightFileStart: { line: 2, offset: 1 },
-        },
-        comments: [{ id: 101, content: 'Comment 2' }],
-      },
-      {
-        id: 3,
-        status: 1,
-        threadContext: {
-          filePath: '/src/file3.ts',
-          rightFileStart: { line: 3, offset: 1 },
-        },
-        comments: [{ id: 102, content: 'Comment 3' }],
-      },
-    ];
-
-    // Setup mock connection
-    const mockGitApi = {
-      getThreads: jest.fn().mockResolvedValue(mockCommentThreads),
-      getPullRequestThread: jest.fn(),
-    };
-
-    const mockConnection: any = {
-      getGitApi: jest.fn().mockResolvedValue(mockGitApi),
-    };
-
-    // Call the function with test parameters and top=2
-    const projectId = 'test-project';
-    const repositoryId = 'test-repo';
-    const pullRequestId = 123;
-    const options = {
-      projectId,
-      repositoryId,
-      pullRequestId,
-      top: 2,
-    };
+  test('should not filter a system thread requested by threadId', async () => {
+    const systemThread = { ...makeSystemThread(), id: 99 };
+    const { mockGitApi, mockConnection } = makeConnection([]);
+    mockGitApi.getPullRequestThread = jest.fn().mockResolvedValue(systemThread);
 
     const result = await getPullRequestComments(
       mockConnection as WebApi,
-      projectId,
-      repositoryId,
-      pullRequestId,
-      options,
+      'test-project',
+      'test-repo',
+      123,
+      {
+        projectId: 'test-project',
+        repositoryId: 'test-repo',
+        pullRequestId: 123,
+        threadId: 99,
+      },
     );
 
-    // Verify results (should only include first 2 threads)
-    expect(result).toHaveLength(2);
-    expect(result).toEqual(
-      mockCommentThreads.slice(0, 2).map((thread) => ({
-        ...thread,
-        status: 'active', // Transform enum to string
-        comments: thread.comments?.map((comment) => ({
-          ...comment,
-          commentType: undefined, // Will be undefined since mock doesn't have commentType
-          filePath: thread.threadContext?.filePath,
-          rightFileStart: thread.threadContext?.rightFileStart ?? undefined,
-          rightFileEnd: thread.threadContext?.rightFileEnd ?? undefined,
-          leftFileStart: thread.threadContext?.leftFileStart ?? undefined,
-          leftFileEnd: thread.threadContext?.leftFileEnd ?? undefined,
-        })),
-      })),
+    expect(result).toHaveLength(1);
+    expect((result[0] as { id?: number }).id).toBe(99);
+  });
+
+  test('should handle comments without thread context', async () => {
+    const thread = {
+      id: 1,
+      status: 1, // Active
+      comments: [
+        {
+          id: 100,
+          content: 'General comment',
+          commentType: CommentType.Text,
+          author: { displayName: 'Test User', id: 'test-user-id' },
+          publishedDate: new Date('2026-11-25T11:25:15.320Z'),
+        },
+      ],
+    } as GitPullRequestCommentThread;
+
+    const { mockConnection } = makeConnection([thread]);
+
+    const result = await getPullRequestComments(
+      mockConnection as WebApi,
+      'test-project',
+      'test-repo',
+      123,
+      {
+        projectId: 'test-project',
+        repositoryId: 'test-repo',
+        pullRequestId: 123,
+      },
     );
-    expect(mockConnection.getGitApi).toHaveBeenCalledTimes(1);
-    expect(mockGitApi.getThreads).toHaveBeenCalledTimes(1);
-    expect(result[0].comments![0]).toHaveProperty('rightFileStart', {
-      line: 1,
-      offset: 1,
-    });
-    expect(result[1].comments![0]).toHaveProperty('rightFileStart', {
-      line: 2,
-      offset: 1,
-    });
+
+    expect(result).toHaveLength(1);
+    expect((result[0] as { status?: string }).status).toBe('active');
+    expect(result[0]).not.toHaveProperty('filePath');
+    expect(result[0]).not.toHaveProperty('rightFileStart');
+  });
+
+  test('should keep leftFileStart when rightFileStart is not available', async () => {
+    const thread = {
+      id: 1,
+      status: 1,
+      threadContext: {
+        filePath: '/src/app.ts',
+        leftFileStart: { line: 5, offset: 1 },
+      },
+      comments: [
+        {
+          id: 100,
+          content: 'Comment on deleted line',
+          commentType: CommentType.CodeChange,
+          author: { displayName: 'Test User', id: 'test-user-id' },
+        },
+      ],
+    } as GitPullRequestCommentThread;
+
+    const { mockConnection } = makeConnection([thread]);
+
+    const result = await getPullRequestComments(
+      mockConnection as WebApi,
+      'test-project',
+      'test-repo',
+      123,
+      {
+        projectId: 'test-project',
+        repositoryId: 'test-repo',
+        pullRequestId: 123,
+      },
+    );
+
+    expect(result).toEqual([
+      {
+        id: 1,
+        status: 'active',
+        filePath: '/src/app.ts',
+        leftFileStart: { line: 5, offset: 1 },
+        comments: [
+          {
+            id: 100,
+            author: { id: 'test-user-id', displayName: 'Test User' },
+            content: 'Comment on deleted line',
+            commentType: 'codechange',
+          },
+        ],
+      },
+    ]);
+  });
+
+  test('should handle pagination when top parameter is provided', async () => {
+    const threads = [1, 2, 3].map((id) => ({
+      ...makeFileThread(),
+      id,
+      threadContext: { filePath: `/src/file${id}.ts` },
+      comments: [{ id: 100 + id, content: `Comment ${id}` }],
+    })) as GitPullRequestCommentThread[];
+    const { mockConnection } = makeConnection(threads);
+
+    const result = await getPullRequestComments(
+      mockConnection as WebApi,
+      'test-project',
+      'test-repo',
+      123,
+      {
+        projectId: 'test-project',
+        repositoryId: 'test-repo',
+        pullRequestId: 123,
+        top: 2,
+      },
+    );
+
+    expect(result).toHaveLength(2);
+    expect((result[0] as { id?: number }).id).toBe(1);
+    expect((result[1] as { id?: number }).id).toBe(2);
+    expect(
+      (result[0] as { comments?: { id?: number }[] }).comments?.[0]?.id,
+    ).toBe(101);
+  });
+
+  test('should pass includeDeleted to the API', async () => {
+    const { mockGitApi, mockConnection } = makeConnection([]);
+
+    await getPullRequestComments(
+      mockConnection as WebApi,
+      'test-project',
+      'test-repo',
+      123,
+      {
+        projectId: 'test-project',
+        repositoryId: 'test-repo',
+        pullRequestId: 123,
+        includeDeleted: true,
+      },
+    );
+
+    expect(mockGitApi.getThreads).toHaveBeenCalledWith(
+      'test-repo',
+      123,
+      'test-project',
+      undefined,
+      1,
+    );
   });
 
   test('should handle error when API call fails', async () => {
-    // Setup mock connection with error
     const errorMessage = 'API error';
     const mockGitApi = {
       getThreads: jest.fn().mockRejectedValue(new Error(errorMessage)),
@@ -525,24 +550,17 @@ describe('getPullRequestComments', () => {
       getGitApi: jest.fn().mockResolvedValue(mockGitApi),
     };
 
-    // Call the function with test parameters
-    const projectId = 'test-project';
-    const repositoryId = 'test-repo';
-    const pullRequestId = 123;
-    const options = {
-      projectId,
-      repositoryId,
-      pullRequestId,
-    };
-
-    // Verify error handling
     await expect(
       getPullRequestComments(
         mockConnection as WebApi,
-        projectId,
-        repositoryId,
-        pullRequestId,
-        options,
+        'test-project',
+        'test-repo',
+        123,
+        {
+          projectId: 'test-project',
+          repositoryId: 'test-repo',
+          pullRequestId: 123,
+        },
       ),
     ).rejects.toThrow(`Failed to get pull request comments: ${errorMessage}`);
   });

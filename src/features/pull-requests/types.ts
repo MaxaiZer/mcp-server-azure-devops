@@ -93,6 +93,10 @@ export interface GetPullRequestCommentsOptions {
   pullRequestId: number;
   threadId?: number;
   includeDeleted?: boolean;
+  /** Include system threads (policy, ref and reviewer updates); default: false */
+  includeSystem?: boolean;
+  /** Return the full raw thread payloads instead of compact projections */
+  includeDetails?: boolean;
   top?: number;
 }
 

@@ -8,7 +8,7 @@ This is a personal fork of [Tiberriver256/mcp-server-azure-devops](https://githu
 
 Most of the work here is about keeping tool responses small enough to be useful in a real chat context:
 
-- **Compact responses by default.** `get_pull_request`, `list_pull_requests`, `get_pipeline_run` and `list_pipeline_runs` return a projection instead of the raw Azure DevOps payload. Identity objects (`createdBy`, `reviewers`, comment authors, …) are reduced to `{ id, displayName, uniqueName }`. Pass `includeDetails: true` to get the full API object.
+- **Compact responses by default.** `get_pull_request`, `list_pull_requests`, `get_pull_request_comments`, `get_pipeline_run` and `list_pipeline_runs` return a projection instead of the raw Azure DevOps payload. Identity objects (`createdBy`, `reviewers`, comment authors, …) are reduced to `{ id, displayName, uniqueName }`. PR comment threads drop `_links`, `properties`, `identities`, `usersLiked` and update dates, and system threads (policy/ref/reviewer updates) are excluded unless `includeSystem: true`. Pass `includeDetails: true` to get the full API object.
 - **Context limits.** `get_file_content` supports `startLine`/`endLine` and caps output at 1000 lines / 20 000 characters / 1000 characters per line. `get_pull_request_changes` and `list_commits` return no diffs unless `includeDiffs: true`, and patches are truncated. Repository tree tools cap items, repositories and total output size. `search_code` returns snippets only with `includeContent: true`.
 - **Tool selection.** `tools.config.json` (or `AZURE_DEVOPS_TOOLS_CONFIG`) enables features and disables individual tools, so a client only sees what it needs.
 - **Safer file handling.** Attachment paths are confined to a sandbox directory (`AZURE_DEVOPS_ATTACHMENTS_DIR`, default: the current working directory); absolute paths and `..` traversal are rejected.
@@ -181,7 +181,7 @@ For per-tool parameters and examples see the [tool documentation](docs/tools/REA
 - `update_pull_request` — update fields, reviewers, work items and tags
 - `get_pull_request_changes` — changed files and policy evaluations
 - `get_pull_request_checks` — status checks, policies and related pipelines
-- `get_pull_request_comments` — comment threads
+- `get_pull_request_comments` — comment threads (compact by default, system threads excluded)
 - `add_pull_request_comment` — reply in a thread, or start a file thread on a line or line range
 - `update_pull_request_comment` — edit a comment
 - `update_pull_request_thread_status` — resolve, reactivate or close a thread

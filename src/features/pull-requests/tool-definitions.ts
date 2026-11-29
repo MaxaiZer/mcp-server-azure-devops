@@ -37,7 +37,8 @@ export const pullRequestsTools: ToolDefinition[] = [
   },
   {
     name: 'get_pull_request_comments',
-    description: 'Get comments from a specific pull request',
+    description:
+      'Get comments from a specific pull request. Returns a compact projection by default (thread id, status, file path and line positions, comments with author, content and date); system threads (policy/ref/reviewer updates) are excluded. Set includeSystem=true to include system threads, includeDetails=true for the full raw payload.',
     inputSchema: toJsonSchema(GetPullRequestCommentsSchema),
   },
   {

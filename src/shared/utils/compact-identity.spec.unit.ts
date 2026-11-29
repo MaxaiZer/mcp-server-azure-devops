@@ -143,7 +143,10 @@ describe('compactWorkItemFields', () => {
       fields: {
         'System.AssignedTo': fullIdentity,
         'System.CreatedBy': fullIdentity,
-        'System.ChangedBy': { displayName: 'User', uniqueName: 'TESTDOMAIN\\U' },
+        'System.ChangedBy': {
+          displayName: 'User',
+          uniqueName: 'TESTDOMAIN\\U',
+        },
         'System.Title': 'Title',
         'System.State': 'New',
         'System.IterationId': 4179,

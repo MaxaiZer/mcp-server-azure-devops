@@ -1,28 +1,27 @@
 import { WebApi } from 'azure-devops-node-api';
 import { AzureDevOpsError } from '../../../shared/errors';
-import {
-  GetPullRequestCommentsOptions,
-  CommentThreadWithStringEnums,
-} from '../types';
+import { GetPullRequestCommentsOptions } from '../types';
 import { GitPullRequestCommentThread } from 'azure-devops-node-api/interfaces/GitInterfaces';
 import {
-  transformCommentThreadStatus,
-  transformCommentType,
-} from '../../../shared/enums';
-import {
-  toCompactIdentity,
-  CompactIdentity,
-} from '../../../shared/utils/compact-identity';
+  CompactCommentThread,
+  isSystemCommentThread,
+  projectCommentThread,
+} from '../../../shared/utils/compact-comment-thread';
 
 /**
  * Get comments from a pull request
+ *
+ * Returns compact thread projections by default (system threads
+ * excluded). includeDetails returns the raw thread payloads
+ * unchanged; includeSystem keeps the system threads in the
+ * projection.
  *
  * @param connection The Azure DevOps WebApi connection
  * @param projectId The ID or name of the project
  * @param repositoryId The ID or name of the repository
  * @param pullRequestId The ID of the pull request
  * @param options Options for filtering comments
- * @returns Array of comment threads with their comments
+ * @returns Array of compact comment threads (raw threads with includeDetails)
  */
 export async function getPullRequestComments(
   connection: WebApi,
@@ -30,36 +29,41 @@ export async function getPullRequestComments(
   repositoryId: string,
   pullRequestId: number,
   options: GetPullRequestCommentsOptions,
-): Promise<CommentThreadWithStringEnums[]> {
+): Promise<CompactCommentThread[] | GitPullRequestCommentThread[]> {
   try {
     const gitApi = await connection.getGitApi();
 
-    if (options.threadId) {
-      // If a specific thread is requested, only return that thread
-      const thread = await gitApi.getPullRequestThread(
-        repositoryId,
-        pullRequestId,
-        options.threadId,
-        projectId,
-      );
-      return thread ? [transformThread(thread)] : [];
-    } else {
-      // Otherwise, get all threads
-      const threads = await gitApi.getThreads(
-        repositoryId,
-        pullRequestId,
-        projectId,
-        undefined, // iteration
-        options.includeDeleted ? 1 : undefined, // Convert boolean to number (1 = include deleted)
-      );
+    // If a specific thread is requested, only return that thread
+    const threads =
+      options.threadId != null
+        ? await getThreadById(
+            gitApi,
+            repositoryId,
+            pullRequestId,
+            options.threadId,
+            projectId,
+          )
+        : await getAllThreads(
+            gitApi,
+            repositoryId,
+            pullRequestId,
+            projectId,
+            options,
+          );
 
-      // Transform and return all threads (with pagination if top is specified)
-      const transformedThreads = (threads || []).map(transformThread);
-      if (options.top) {
-        return transformedThreads.slice(0, options.top);
-      }
-      return transformedThreads;
+    if (options.includeDetails === true) {
+      return options.top ? threads.slice(0, options.top) : threads;
     }
+
+    // System threads are filtered out by default, except when a
+    // specific thread was requested or system threads are requested.
+    const filtered =
+      options.threadId != null || options.includeSystem === true
+        ? threads
+        : threads.filter((thread) => !isSystemCommentThread(thread));
+
+    const projected = filtered.map(projectCommentThread);
+    return options.top ? projected.slice(0, options.top) : projected;
   } catch (error) {
     if (error instanceof AzureDevOpsError) {
       throw error;
@@ -70,88 +74,35 @@ export async function getPullRequestComments(
   }
 }
 
-function compactThreadIdentities(
-  identities: Record<string, unknown> | undefined,
-) {
-  if (!identities) {
-    return undefined;
-  }
-
-  return Object.fromEntries(
-    Object.entries(identities)
-      .map(([key, identity]) => [key, toCompactIdentity(identity)])
-      .filter(
-        (entry): entry is [string, CompactIdentity] => entry[1] !== undefined,
-      ),
+async function getThreadById(
+  gitApi: Awaited<ReturnType<WebApi['getGitApi']>>,
+  repositoryId: string,
+  pullRequestId: number,
+  threadId: number,
+  projectId: string,
+): Promise<GitPullRequestCommentThread[]> {
+  const thread = await gitApi.getPullRequestThread(
+    repositoryId,
+    pullRequestId,
+    threadId,
+    projectId,
   );
+  return thread ? [thread] : [];
 }
 
-/**
- * Transform a comment thread to include filePath and lineNumber fields
- * @param thread The original comment thread
- * @returns Transformed comment thread with additional fields
- */
-function transformThread(
-  thread: GitPullRequestCommentThread,
-): CommentThreadWithStringEnums {
-  const identities = compactThreadIdentities(thread.identities);
-
-  if (!thread.comments) {
-    return {
-      ...thread,
-      ...(identities ? { identities } : {}),
-      status: transformCommentThreadStatus(thread.status),
-      comments: undefined,
-    };
-  }
-
-  // Get file path and positions from thread context
-  const filePath = thread.threadContext?.filePath;
-  const leftFileStart =
-    thread.threadContext && 'leftFileStart' in thread.threadContext
-      ? thread.threadContext.leftFileStart
-      : undefined;
-  const leftFileEnd =
-    thread.threadContext && 'leftFileEnd' in thread.threadContext
-      ? thread.threadContext.leftFileEnd
-      : undefined;
-  const rightFileStart =
-    thread.threadContext && 'rightFileStart' in thread.threadContext
-      ? thread.threadContext.rightFileStart
-      : undefined;
-  const rightFileEnd =
-    thread.threadContext && 'rightFileEnd' in thread.threadContext
-      ? thread.threadContext.rightFileEnd
-      : undefined;
-
-  // Transform each comment to include the new fields and string enums
-  const transformedComments = thread.comments.map((comment) => {
-    const author = toCompactIdentity(comment.author);
-    return {
-      ...comment,
-      ...(author ? { author } : {}),
-      ...(comment.usersLiked
-        ? {
-            usersLiked: comment.usersLiked
-              .map(toCompactIdentity)
-              .filter((entry): entry is CompactIdentity => entry !== undefined),
-          }
-        : {}),
-      filePath,
-      leftFileStart,
-      leftFileEnd,
-      rightFileStart,
-      rightFileEnd,
-      // Transform enum values to strings
-      commentType: transformCommentType(comment.commentType),
-    };
-  });
-
-  return {
-    ...thread,
-    comments: transformedComments,
-    ...(identities ? { identities } : {}),
-    // Transform thread status to string
-    status: transformCommentThreadStatus(thread.status),
-  };
+async function getAllThreads(
+  gitApi: Awaited<ReturnType<WebApi['getGitApi']>>,
+  repositoryId: string,
+  pullRequestId: number,
+  projectId: string,
+  options: GetPullRequestCommentsOptions,
+): Promise<GitPullRequestCommentThread[]> {
+  const threads = await gitApi.getThreads(
+    repositoryId,
+    pullRequestId,
+    projectId,
+    undefined, // iteration
+    options.includeDeleted ? 1 : undefined, // Convert boolean to number (1 = include deleted)
+  );
+  return threads || [];
 }

@@ -135,6 +135,8 @@ export const handlePullRequestsRequest: RequestHandler = async (
           pullRequestId: params.pullRequestId,
           threadId: params.threadId,
           includeDeleted: params.includeDeleted,
+          includeSystem: params.includeSystem,
+          includeDetails: params.includeDetails,
           top: params.top,
         },
       );
