@@ -15,7 +15,8 @@ import { TriggerPipelineSchema } from './trigger-pipeline/schema';
 export const pipelinesTools: ToolDefinition[] = [
   {
     name: 'list_pipelines',
-    description: 'List pipelines in a project',
+    description:
+      'List pipelines in a project; applies nameFilter/folder filters and a top cap (default 100) client-side, following server pages when filters are set',
     inputSchema: toJsonSchema(ListPipelinesSchema),
     mcp_enabled: true,
   },

@@ -19,11 +19,13 @@ Lists pipelines in a project.
 
 ### Parameters
 
-| Parameter   | Type   | Required | Description                                               |
-| ----------- | ------ | -------- | --------------------------------------------------------- |
-| `projectId` | string | No       | The ID or name of the project (Default: from environment) |
-| `orderBy`   | string | No       | Order by field and direction (e.g., "createdDate desc")   |
-| `top`       | number | No       | Maximum number of pipelines to return                     |
+| Parameter    | Type   | Required | Description                                                                                                                                   |
+| ------------ | ------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `projectId`  | string | No       | The ID or name of the project (Default: from environment)                                                                                     |
+| `nameFilter` | string | No       | Filter by pipeline name (case-insensitive substring match)                                                                                    |
+| `folder`     | string | No       | Filter by pipeline folder (e.g., `\folder\nested`); matches that folder and its subfolders. Root (`\`) or an empty string disables the filter |
+| `orderBy`    | string | No       | Order by field and direction (e.g., "createdDate desc")                                                                                       |
+| `top`        | number | No       | Maximum number of pipelines to return (default: 100, 1+, applied after filtering)                                                             |
 
 ### Response
 
@@ -54,7 +56,8 @@ Returns an array of pipeline objects:
 ### Error Handling
 
 - Returns `AzureDevOpsResourceNotFoundError` if the project does not exist
-- Returns `AzureDevOpsAuthenticationError` if authentication fails
+- Returns `AzureDevOpsAuthenticationError` if authentication fails (HTTP 401)
+- Returns `AzureDevOpsPermissionError` if the PAT lacks access (HTTP 403)
 - Returns generic error messages for other failures
 
 ### Example Usage
@@ -69,7 +72,20 @@ const limitedResult = await callTool('list_pipelines', {
   top: 10,
   orderBy: 'name asc',
 });
+
+// Find a pipeline by (part of) its name
+const ciPipeline = await callTool('list_pipelines', {
+  projectId: 'my-project',
+  nameFilter: 'dds-CI',
+});
 ```
+
+`nameFilter` and `folder` are applied client-side. When either filter is
+set, server pages are followed through their continuation tokens until
+enough matches are collected, so no server-side filter behavior can narrow
+the result set. `top` is applied after filtering (default: 100), and when
+no filters are set it is also sent to the server so the list can stop
+early. `orderBy` is passed through to the server as documented.
 
 ## get_pipeline
 

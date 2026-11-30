@@ -9,9 +9,10 @@ import {
  */
 export interface ListPipelinesOptions {
   projectId: string;
+  nameFilter?: string;
+  folder?: string;
   orderBy?: string;
   top?: number;
-  continuationToken?: string;
 }
 
 /**
