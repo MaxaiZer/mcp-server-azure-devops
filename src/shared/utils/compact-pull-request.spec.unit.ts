@@ -233,6 +233,7 @@ describe('projectPullRequest', () => {
   test('omits completionOptions.mergeCommitMessage when it duplicates the description', () => {
     const pr = {
       pullRequestId: 1,
+      status: PullRequestStatus.Completed,
       description: 'Fix the login flow',
       completionOptions: {
         mergeCommitMessage: 'Fix the login flow',
@@ -254,6 +255,7 @@ describe('projectPullRequest', () => {
   test('keeps completionOptions.mergeCommitMessage when it differs from the description', () => {
     const pr = {
       pullRequestId: 1,
+      status: PullRequestStatus.Completed,
       description: 'Fix the login flow',
       completionOptions: {
         mergeCommitMessage: 'Merge fix (#42)',
@@ -265,6 +267,47 @@ describe('projectPullRequest', () => {
     expect(result.completionOptions).toEqual({
       mergeCommitMessage: 'Merge fix (#42)',
     });
+  });
+
+  test('omits the pre-computed preview merge commit message on unmerged pull requests', () => {
+    const pr = {
+      pullRequestId: 75487,
+      status: PullRequestStatus.Active,
+      title: 'Fix login',
+      description: 'Fix the login flow',
+      completionOptions: {
+        deleteSourceBranch: true,
+        mergeCommitMessage:
+          'Merged PR 75487: Fix login\n\nFix the login flow\n\nRelated work items: #512706',
+        mergeStrategy: 2,
+        squashMerge: true,
+        triggeredByAutoComplete: true,
+      },
+    } as never;
+
+    const result = projectPullRequest(pr);
+
+    expect(result.completionOptions).toEqual({
+      deleteSourceBranch: true,
+      mergeStrategy: 2,
+      squashMerge: true,
+      triggeredByAutoComplete: true,
+    });
+  });
+
+  test('omits the merge commit message on abandoned pull requests', () => {
+    const pr = {
+      pullRequestId: 1,
+      status: PullRequestStatus.Abandoned,
+      description: 'Fix the login flow',
+      completionOptions: {
+        mergeCommitMessage: 'A custom merge message',
+      },
+    } as never;
+
+    const result = projectPullRequest(pr);
+
+    expect(result).not.toHaveProperty('completionOptions');
   });
 
   test('compacts forkSource and its nested repository', () => {

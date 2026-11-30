@@ -182,7 +182,7 @@ By default the tool returns a compact projection of the pull request:
 - `lastMergeCommit`, `lastMergeSourceCommit`, `lastMergeTargetCommit`: `{ commitId }`
 - `workItemRefs`: `[{ id }]`
 - `labels`: `[{ id, name, active }]`
-- `completionOptions`, `mergeOptions`, `forkSource`: compact
+- `completionOptions`, `mergeOptions`, `forkSource`: compact; `completionOptions.mergeCommitMessage` is included only for completed pull requests (unmerged ones carry a pre-computed preview that duplicates the description)
 - `webUrl`: the UI link to the pull request (from `_links.web.href`)
 
 The fields `url`, `_links`, `remoteUrl`, `commits`, `mergeId`, `completionQueueTime`, `hasMultipleMergeBases` and the full repository/identity objects are omitted by default. Set `includeDetails: true` to return the full raw Azure DevOps `GitPullRequest` payload unchanged.
@@ -265,7 +265,7 @@ Each pull request in the `value` array is a compact projection by default:
 - `sourceRefName`: The source branch name
 - `targetRefName`: The target branch name
 - `webUrl`: The UI link to the pull request
-- `lastMergeCommit`, `workItemRefs`, `labels`, `completionOptions`, `mergeOptions` and other compact fields when present
+- `lastMergeCommit`, `workItemRefs`, `labels`, `completionOptions` (with `mergeCommitMessage` only for completed pull requests), `mergeOptions` and other compact fields when present
 
 Example response:
 

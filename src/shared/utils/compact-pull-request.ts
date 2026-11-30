@@ -150,6 +150,7 @@ function toCompactCommitRef(
 function toCompactCompletionOptions(
   options?: GitPullRequestCompletionOptions,
   description?: string,
+  status?: PullRequestStatus,
 ): CompactCompletionOptions | undefined {
   if (!options) {
     return undefined;
@@ -167,9 +168,14 @@ function toCompactCompletionOptions(
     ...(typeof options.deleteSourceBranch === 'boolean'
       ? { deleteSourceBranch: options.deleteSourceBranch }
       : {}),
-    // The API defaults mergeCommitMessage to the PR description; skip it
-    // when it is a duplicate.
-    ...(options.mergeCommitMessage && options.mergeCommitMessage !== description
+    // Unmerged PRs carry a pre-computed preview merge commit message that
+    // wraps the description ("Merged PR <id>: <title>...Related work
+    // items"), duplicating it. Only keep the message for completed PRs,
+    // where it is the actual merge message, and skip it when it merely
+    // duplicates the description.
+    ...(options.mergeCommitMessage &&
+    status === PullRequestStatus.Completed &&
+    options.mergeCommitMessage !== description
       ? { mergeCommitMessage: options.mergeCommitMessage }
       : {}),
     ...(options.mergeStrategy != null
@@ -263,6 +269,7 @@ export function projectPullRequest(
   const completionOptions = toCompactCompletionOptions(
     pr.completionOptions,
     pr.description,
+    pr.status,
   );
   const mergeOptions = toCompactMergeOptions(pr.mergeOptions);
   const webUrl =
