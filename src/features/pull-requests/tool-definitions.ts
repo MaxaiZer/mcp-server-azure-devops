@@ -56,7 +56,7 @@ export const pullRequestsTools: ToolDefinition[] = [
   {
     name: 'get_pull_request_changes',
     description:
-      'Get the files changed in a pull request, source/target branch names, and policy evaluation status. By default returns only file paths (lightweight). Set includeDiffs=true to include unified diffs (WARNING: can produce very large responses for PRs with many changed files).',
+      'Get the files changed in a pull request (paths, change types and original paths for renames), source/target branch names, and policy evaluation status. One call with includeDiffs=true returns both the file list and the structured line changes (oldLine/newLine/oldText/newText); raw unified diff patches are not returned.',
     inputSchema: toJsonSchema(GetPullRequestChangesSchema),
   },
   {

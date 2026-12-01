@@ -4,6 +4,8 @@ import {
   GitPullRequestCommentThread,
   CommentPosition,
 } from 'azure-devops-node-api/interfaces/GitInterfaces';
+import { PolicyEvaluationRecord } from 'azure-devops-node-api/interfaces/PolicyInterfaces';
+import { PullRequestFileChange } from '../../shared/utils/compact-pull-request-changes';
 
 export type PullRequest = GitPullRequest;
 export type PullRequestComment = Comment;
@@ -82,6 +84,36 @@ export interface ListPullRequestsOptions {
   top?: number;
   skip?: number;
   includeDetails?: boolean;
+}
+
+/**
+ * Options for getting pull request changes
+ */
+export interface PullRequestChangesOptions {
+  projectId: string;
+  repositoryId: string;
+  pullRequestId: number;
+  /** Include structured line changes for each changed file; default: false */
+  includeDiffs?: boolean;
+}
+
+/**
+ * Response for getting pull request changes
+ */
+export interface PullRequestChangesResponse {
+  files: PullRequestFileChange[];
+  evaluations: PolicyEvaluationRecord[] | null;
+  sourceRefName?: string;
+  targetRefName?: string;
+  /**
+   * Present when the server paginates the change list and the tool
+   * stopped following pages (page cap reached, or the server kept
+   * repeating the same tokens); the file list may be incomplete
+   */
+  nextSkip?: number;
+  nextTop?: number;
+  /** Note about any truncation applied to the change content */
+  truncationNote?: string;
 }
 
 /**

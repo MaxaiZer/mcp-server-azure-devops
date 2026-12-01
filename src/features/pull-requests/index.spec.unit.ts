@@ -319,7 +319,10 @@ describe('Pull Requests Request Handlers', () => {
     });
 
     it('should handle get_pull_request_changes request', async () => {
-      const mockResult = { changes: { changeEntries: [] }, evaluations: [] };
+      const mockResult = {
+        files: [{ path: '/file.txt', changeType: 'edit' }],
+        evaluations: [],
+      };
       (getPullRequestChanges as jest.Mock).mockResolvedValue(mockResult);
 
       const request = {

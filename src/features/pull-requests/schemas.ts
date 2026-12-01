@@ -290,7 +290,7 @@ export const GetPullRequestChangesSchema = z.object({
     .boolean()
     .default(false)
     .describe(
-      'Whether to include unified diffs for changed files (default: false). When false, only file paths and change types are returned.',
+      'Whether to include structured line changes (oldLine/newLine/oldText/newText) for each changed file (default: false). By default only file paths and change types are returned. Raw unified diffs are never returned.',
     ),
 });
 
@@ -329,19 +329,6 @@ export const UpdatePullRequestCommentSchema = z.object({
   content: z
     .string()
     .describe('The new content for the comment (markdown supported)'),
-});
-
-export const PullRequestFileChangeSchema = z.object({
-  path: z.string().describe('Path of the changed file'),
-  patch: z.string().describe('Unified diff of the file'),
-});
-
-export const GetPullRequestChangesResponseSchema = z.object({
-  changes: z.any(),
-  evaluations: z.array(z.any()),
-  files: z.array(PullRequestFileChangeSchema),
-  sourceRefName: z.string().optional(),
-  targetRefName: z.string().optional(),
 });
 
 /**

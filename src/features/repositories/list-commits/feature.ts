@@ -2,10 +2,10 @@ import { WebApi } from 'azure-devops-node-api';
 import {
   GitChange,
   GitVersionType,
-  VersionControlChangeType,
 } from 'azure-devops-node-api/interfaces/GitInterfaces';
 import { createTwoFilesPatch } from 'diff';
 import { AzureDevOpsError } from '../../../shared/errors';
+import { mapChangeType } from '../../../shared/utils/map-change-type';
 import {
   CommitFileChange,
   CommitWithContent,
@@ -42,31 +42,6 @@ function truncatePatch(patch: string): { patch: string; truncated: boolean } {
       ' characters]',
     truncated: true,
   };
-}
-
-/**
- * Convert VersionControlChangeType enum to a human-readable string
- */
-function getChangeTypeName(changeType?: VersionControlChangeType): string {
-  if (changeType === undefined) return 'unknown';
-  const changeTypeMap: Record<number, string> = {
-    [VersionControlChangeType.None]: 'none',
-    [VersionControlChangeType.Add]: 'add',
-    [VersionControlChangeType.Edit]: 'edit',
-    [VersionControlChangeType.Encoding]: 'encoding',
-    [VersionControlChangeType.Rename]: 'rename',
-    [VersionControlChangeType.Delete]: 'delete',
-    [VersionControlChangeType.Undelete]: 'undelete',
-    [VersionControlChangeType.Branch]: 'branch',
-    [VersionControlChangeType.Merge]: 'merge',
-    [VersionControlChangeType.Lock]: 'lock',
-    [VersionControlChangeType.Rollback]: 'rollback',
-    [VersionControlChangeType.SourceRename]: 'sourceRename',
-    [VersionControlChangeType.TargetRename]: 'targetRename',
-    [VersionControlChangeType.Property]: 'property',
-    [VersionControlChangeType.All]: 'all',
-  };
-  return changeTypeMap[changeType] ?? 'unknown';
 }
 
 /**
@@ -133,7 +108,7 @@ export async function listCommits(
         files = await Promise.all(
           changeEntries.map(async (entry: GitChange) => {
             const path = entry.item?.path || entry.originalPath || '';
-            const changeType = getChangeTypeName(entry.changeType);
+            const changeType = mapChangeType(entry.changeType);
 
             // If we've exceeded total budget, skip fetching more diffs
             if (totalBudgetExceeded()) {
@@ -175,7 +150,7 @@ export async function listCommits(
         // Return only file paths and change types (no diffs)
         files = changeEntries.map((entry: GitChange) => ({
           path: entry.item?.path || entry.originalPath || '',
-          changeType: getChangeTypeName(entry.changeType),
+          changeType: mapChangeType(entry.changeType),
         }));
       }
 

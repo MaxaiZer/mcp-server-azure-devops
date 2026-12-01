@@ -1047,7 +1047,7 @@ This implementation provides a comprehensive way to update pull requests in Azur
 
 ## get_pull_request_changes
 
-Retrieves the list of files changed in a pull request, including unified diff patches for each file and the latest policy evaluation status.
+Retrieves the files changed in a pull request (paths, change types and original paths for renames), the source/target branch names and the latest policy evaluation status. A single call with `includeDiffs: true` returns both the file list and the structured line changes.
 
 ### Parameters
 
@@ -1055,26 +1055,43 @@ Retrieves the list of files changed in a pull request, including unified diff pa
 {
   "projectId": "MyProject",
   "repositoryId": "MyRepo",
-  "pullRequestId": 42
+  "pullRequestId": 42,
+  "includeDiffs": false // Optional: Add structured line changes to the file list (default: false)
 }
 ```
+
+| Parameter      | Type    | Required | Description                                                                                                                                             |
+| -------------- | ------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `projectId`    | string  | Yes      | The ID or name of the project                                                                                                                           |
+| `repositoryId` | string  | Yes      | The ID or name of the repository                                                                                                                        |
+| `pullRequestId` | number  | Yes      | The ID of the pull request                                                                                                                              |
+| `includeDiffs` | boolean | No       | Add structured line changes (`oldLine`/`newLine`/`oldText`/`newText`) to the file list. By default only file paths and change types are returned. Raw unified diffs are never returned (default: false) |
 
 ### Response
 
 Returns an object with:
 
-- `changes`: The raw change entries from Azure DevOps for the latest iteration
-- `evaluations`: Policy evaluation records for the pull request
-- `files`: Array of changed files with their unified diffs
+- `files`: Array of changed files, each with `path`, `changeType` (`add`, `edit`, `rename`, `delete`, …) and `originalPath` for renames
+- `evaluations`: Policy evaluation records for the pull request (raw records; `get_pull_request_checks` returns the compact summary of the same evaluations)
+- `sourceRefName`, `targetRefName`: The branch refs of the pull request
+- `nextSkip`, `nextTop`: Informational only. Present when the server paginates the change list and the tool stopped following pages (page cap reached, or the server kept repeating the same tokens); the file list is then incomplete, and re-requesting with these values is not guaranteed to advance. The tool does not accept paging input.
 
-Each file entry has the shape:
+By default the tool returns only the file list (lightweight). Set `includeDiffs: true` to add a `changes` array to each file:
 
 ```json
 {
   "path": "src/app.ts",
-  "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n"
+  "changeType": "edit",
+  "changes": [
+    { "oldLine": 12, "oldText": "  return a;" },
+    { "newLine": 12, "newText": "  return b;" }
+  ]
 }
 ```
+
+Each `changes` entry is a single changed line: deletions carry `oldLine`/`oldText`, additions carry `newLine`/`newText`. Line text is the raw line content: no `+`/`-` prefix, no trailing newline, CRLF preserved as `\r`.
+
+`changes` is absent when the file content did not change (e.g. a pure rename). Binary files carry `binary: true` instead. Change lines are limited to 1000 per file and 2000 total: cut-off files are marked `truncated: true`, files past the total budget are returned as `{ path, changeType, omitted: true }` (plus `originalPath` for renames; their blobs may still be fetched speculatively), and a `truncationNote` summarizes both.
 
 ## get_pull_request_checks
 
